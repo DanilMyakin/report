@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crypto Sector Netflows</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #0d0d1a;
+      --bg-secondary: #1a1a2e;
+      --bg-tertiary: #252542;
+      --text-primary: #ffffff;
+      --text-secondary: #a0a0b8;
+      --text-muted: #6b6b80;
+      --border-color: #2d2d4a;
+      --accent: #4ecdc4;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 16px 24px;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .header h1 {
+      font-size: 24px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      background: linear-gradient(135deg, #ffffff 0%, #a0a0b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    .chart-section {
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .chart-title {
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .chart-controls {
+      display: flex;
+      gap: 6px;
+    }
+
+    .control-btn {
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .control-btn:hover {
+      background: var(--border-color);
+      color: var(--text-primary);
+    }
+
+    .control-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--bg-primary);
+    }
+
+    #sankey-chart {
+      width: 100%;
+      height: 380px;
+    }
+
+    #sankey-chart svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      z-index: 1000;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      max-width: 320px;
+    }
+
+    .tooltip.visible {
+      opacity: 1;
+    }
+
+    .tooltip.clickable {
+      pointer-events: auto;
+    }
+
+    .tooltip-header {
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tooltip-arrow {
+      color: var(--text-muted);
+    }
+
+    .tooltip-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--accent);
+      margin: 8px 0;
+    }
+
+    .tooltip-detail {
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+
+    .tooltip-detail-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+
+    .tooltip-companies {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .tooltip-companies-title {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+
+    .companies-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 12px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    .company-item {
+      font-size: 11px;
+      color: var(--text-secondary);
+      padding: 2px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tooltip-hint {
+      margin-top: 10px;
+      font-size: 10px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* Chat Section */
+    .chat-section {
+      margin-top: 16px;
+    }
+
+    .chat-container {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: all 0.3s ease;
+    }
+
+    .chat-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 500;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .chat-header:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .chat-icon {
+      width: 22px;
+      height: 22px;
+      background: linear-gradient(135deg, var(--accent) 0%, #3dbdb4 100%);
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .chat-content {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.4s ease;
+    }
+
+    .chat-content.expanded {
+      max-height: 600px;
+    }
+
+    .chat-messages {
+      padding: 16px;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .message {
+      margin-bottom: 14px;
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .message.user {
+      text-align: right;
+    }
+
+    .message.user .message-bubble {
+      background: var(--bg-tertiary);
+      display: inline-block;
+      padding: 10px 14px;
+      border-radius: 14px 14px 4px 14px;
+      max-width: 80%;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    .message.assistant .message-bubble {
+      background: var(--bg-primary);
+      padding: 14px;
+      border-radius: 4px 14px 14px 14px;
+      border-left: 3px solid var(--accent);
+      font-size: 13px;
+    }
+
+    .message.assistant .message-bubble h4 {
+      color: var(--accent);
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+
+    .message.assistant .message-bubble h5 {
+      color: var(--text-primary);
+      margin: 14px 0 8px 0;
+      font-size: 13px;
+    }
+
+    .message.assistant .message-bubble p {
+      margin-bottom: 8px;
+      color: var(--text-secondary);
+    }
+
+    .message.assistant .message-bubble ul {
+      margin: 8px 0 8px 18px;
+      color: var(--text-secondary);
+    }
+
+    .message.assistant .message-bubble li {
+      margin-bottom: 5px;
+    }
+
+    .message.assistant .message-bubble strong {
+      color: var(--text-primary);
+    }
+
+    .message.assistant .message-bubble .company-section {
+      background: var(--bg-tertiary);
+      border-radius: 8px;
+      padding: 12px;
+      margin: 12px 0;
+    }
+
+    .message.assistant .message-bubble .company-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .message.assistant .message-bubble .company-tag {
+      background: var(--bg-secondary);
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .chat-input-area {
+      display: flex;
+      gap: 10px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-primary);
+    }
+
+    .chat-input {
+      flex: 1;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text-primary);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .chat-input:focus {
+      border-color: var(--accent);
+    }
+
+    .chat-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .chat-submit {
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      color: var(--bg-primary);
+    }
+
+    .chat-submit:hover {
+      background: #3dbdb4;
+      transform: scale(1.05);
+    }
+
+    .chat-preview {
+      padding: 14px 16px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.2s;
+    }
+
+    .chat-preview:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .chat-preview.hidden {
+      display: none;
+    }
+
+    .preview-text {
+      color: var(--text-secondary);
+      font-style: italic;
+      font-size: 13px;
+    }
+
+    .preview-hint {
+      color: var(--text-muted);
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .preview-hint svg {
+      transition: transform 0.2s;
+    }
+
+    .chat-preview:hover .preview-hint svg {
+      transform: translateX(4px);
+    }
+
+    /* Link styles */
+    .link {
+      cursor: pointer;
+      transition: stroke-opacity 0.2s;
+    }
+
+    .node rect {
+      cursor: pointer;
+      transition: filter 0.2s;
+    }
+
+    .node:hover rect {
+      filter: brightness(1.2);
+    }
+
+    .node-label {
+      font-size: 11px;
+      font-weight: 500;
+      fill: var(--text-primary);
+    }
+
+    .node-value {
+      font-size: 10px;
+      fill: var(--text-secondary);
+    }
+
+    /* Watermark */
+    .watermark {
+      position: absolute;
+      bottom: 12px;
+      right: 16px;
+      font-size: 12px;
+      color: var(--text-muted);
+      opacity: 0.5;
+      font-weight: 500;
+      letter-spacing: 1px;
+    }
+
+    /* Responsive */
+    @media (max-width: 1200px) {
+      .container {
+        padding: 12px 16px;
+      }
+
+      .chart-section {
+        padding: 12px;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .header h1 {
+        font-size: 20px;
+      }
+
+      .chart-section {
+        overflow-x: auto;
+        padding: 10px;
+      }
+
+      #sankey-chart {
+        min-width: 900px;
+      }
+
+      .chart-controls {
+        flex-wrap: wrap;
+      }
+
+      .message.assistant .message-bubble .company-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>Crypto Sector Netflows</h1>
+      <p class="subtitle">24h Capital Movement Analysis</p>
+    </header>
+
+    <main class="main">
+      <section class="chart-section">
+        <div class="chart-header">
+          <span class="chart-title">Net Flows by Sector</span>
+          <div class="chart-controls">
+            <button class="control-btn">Inflows</button>
+            <button class="control-btn">Outflows</button>
+            <button class="control-btn active">Net Flows</button>
+          </div>
+        </div>
+        <div id="sankey-chart"></div>
+        <div class="watermark">Artemis</div>
+      </section>
+
+      <section class="chat-section">
+        <div id="chat-container" class="chat-container">
+          <div class="chat-header" id="chat-header">
+            <span class="chat-icon">AI</span>
+            <span>AI Analysis</span>
+          </div>
+
+          <div class="chat-content" id="chat-content">
+            <div class="chat-messages" id="chat-messages"></div>
+
+            <div class="chat-input-area">
+              <input
+                type="text"
+                id="chat-input"
+                class="chat-input"
+                placeholder="Ask about sector flows..."
+                value="Deep dive in RWA sector"
+              >
+              <button id="chat-submit" class="chat-submit">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="chat-preview" id="chat-preview">
+            <span class="preview-text">"Deep dive in RWA sector"</span>
+            <span class="preview-hint">
+              Click to expand
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 18l6-6-6-6"/>
+              </svg>
+            </span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="tooltip" class="tooltip"></div>
+
+  <script>
+    // ============================================
+    // RWA COMPANIES DATA
+    // ============================================
+    const RWA_COMPANIES = [
+      'Ondo Finance',
+      'Janus Henderson',
+      'Backed Finance',
+      'WisdomTree',
+      'BlackRock',
+      'Franklin Templeton',
+      'Robinhood',
+      'Agora Finance',
+      'Anchorage Digital',
+      'Anchored Coins',
+      'Angle',
+      'Anzen',
+      'AUDD',
+      'Avant',
+      'Brale',
+      'Braza Crypto',
+      'Bridge',
+      'First Digital Labs',
+      'Intain',
+      'Mercado Bitcoin',
+      'Ondo Short-Term US Treasuries Fund',
+      'Pact',
+      'Plume',
+      'Quantoz Payments',
+      'Resolv Labs',
+      'Societe Generale FORGE',
+      'Solstice Labs',
+      'StandX Protocol',
+      'Stasis',
+      'Tether Gold',
+      'Tradable',
+      'Transfero',
+      'TrueFi'
+    ];
+
+    // ============================================
+    // MOCK DATA
+    // ============================================
+    const SECTORS = [
+      { name: 'Perpetuals', color: '#8b7fd4' },
+      { name: 'DATs', color: '#d4a85a' },
+      { name: 'Prediction Markets', color: '#e85d9c' },
+      { name: 'Centralized Exchanges', color: '#6c5ce7' },
+      { name: 'DEX', color: '#00d2d3' },
+      { name: 'Bridges', color: '#ff9f43' },
+      { name: 'Lending', color: '#10ac84' },
+      { name: 'RWA', color: '#7dffca' },
+      { name: 'Liquid Staking', color: '#5f9ea0' },
+      { name: 'Liquid Restaking', color: '#9370db' },
+      { name: 'Data Availability', color: '#00cec9' },
+      { name: 'DePIN', color: '#fd79a8' },
+      { name: 'Oracle', color: '#74b9ff' }
+    ];
+
+    // Source values (outflows from sectors)
+    const SOURCE_VALUES = {
+      'Perpetuals': 264.6,
+      'DATs': 69.3,
+      'Prediction Markets': 22.7,
+      'Centralized Exchanges': 11,
+      'DEX': 18.5,
+      'Bridges': 15.2,
+      'Lending': 12.8,
+      'RWA': 8.4,
+      'Liquid Staking': 9.1,
+      'Liquid Restaking': 7.3,
+      'Data Availability': 5.6,
+      'DePIN': 4.2,
+      'Oracle': 3.8
+    };
+
+    // Target values (inflows to sectors)
+    const TARGET_VALUES = {
+      'RWA': 378.7,
+      'Liquid Staking': 182.2,
+      'DEX': 45.9,
+      'Lending': 25.1,
+      'Bridges': 18.4,
+      'Perpetuals': 15.7,
+      'Centralized Exchanges': 12.3,
+      'Oracle': 9.8,
+      'DePIN': 8.5,
+      'Prediction Markets': 7.2,
+      'Data Availability': 6.1,
+      'Liquid Restaking': 5.4,
+      'DATs': 4.8
+    };
+
+    // Build nodes
+    const nodes = [];
+    SECTORS.forEach((sector, i) => {
+      nodes.push({
+        id: `${sector.name}_src`,
+        name: sector.name,
+        color: sector.color,
+        value: SOURCE_VALUES[sector.name],
+        type: 'source'
+      });
+    });
+    SECTORS.forEach((sector, i) => {
+      nodes.push({
+        id: `${sector.name}_tgt`,
+        name: sector.name,
+        color: sector.color,
+        value: TARGET_VALUES[sector.name],
+        type: 'target'
+      });
+    });
+
+    // Build links (flows between sectors)
+    const links = [
+      // Major flows from Perpetuals
+      { source: 'Perpetuals_src', target: 'RWA_tgt', value: 85 },
+      { source: 'Perpetuals_src', target: 'Liquid Staking_tgt', value: 72 },
+      { source: 'Perpetuals_src', target: 'DEX_tgt', value: 45 },
+      { source: 'Perpetuals_src', target: 'Lending_tgt', value: 35 },
+      { source: 'Perpetuals_src', target: 'Bridges_tgt', value: 27.6 },
+
+      // Flows from DATs
+      { source: 'DATs_src', target: 'RWA_tgt', value: 32 },
+      { source: 'DATs_src', target: 'Liquid Staking_tgt', value: 25 },
+      { source: 'DATs_src', target: 'DEX_tgt', value: 12.3 },
+
+      // Flows from Prediction Markets
+      { source: 'Prediction Markets_src', target: 'RWA_tgt', value: 12 },
+      { source: 'Prediction Markets_src', target: 'Liquid Staking_tgt', value: 10.7 },
+
+      // Flows from CEX
+      { source: 'Centralized Exchanges_src', target: 'RWA_tgt', value: 6 },
+      { source: 'Centralized Exchanges_src', target: 'Liquid Staking_tgt', value: 5 },
+
+      // Flows from DEX
+      { source: 'DEX_src', target: 'RWA_tgt', value: 10 },
+      { source: 'DEX_src', target: 'Liquid Staking_tgt', value: 8.5 },
+
+      // Flows from Bridges
+      { source: 'Bridges_src', target: 'RWA_tgt', value: 8 },
+      { source: 'Bridges_src', target: 'Liquid Staking_tgt', value: 7.2 },
+
+      // Flows from Lending
+      { source: 'Lending_src', target: 'RWA_tgt', value: 7 },
+      { source: 'Lending_src', target: 'Liquid Staking_tgt', value: 5.8 },
+
+      // Flows from RWA
+      { source: 'RWA_src', target: 'Liquid Staking_tgt', value: 5.4 },
+      { source: 'RWA_src', target: 'Lending_tgt', value: 3 },
+
+      // Flows from Liquid Staking
+      { source: 'Liquid Staking_src', target: 'RWA_tgt', value: 5.1 },
+      { source: 'Liquid Staking_src', target: 'Liquid Restaking_tgt', value: 4 },
+
+      // Flows from Liquid Restaking
+      { source: 'Liquid Restaking_src', target: 'RWA_tgt', value: 4.3 },
+      { source: 'Liquid Restaking_src', target: 'Liquid Staking_tgt', value: 3 },
+
+      // Flows from Data Availability
+      { source: 'Data Availability_src', target: 'RWA_tgt', value: 3.2 },
+      { source: 'Data Availability_src', target: 'Oracle_tgt', value: 2.4 },
+
+      // Flows from DePIN
+      { source: 'DePIN_src', target: 'RWA_tgt', value: 2.5 },
+      { source: 'DePIN_src', target: 'Data Availability_tgt', value: 1.7 },
+
+      // Flows from Oracle
+      { source: 'Oracle_src', target: 'RWA_tgt', value: 2.1 },
+      { source: 'Oracle_src', target: 'Lending_tgt', value: 1.7 },
+
+      // Additional smaller flows for visual richness
+      { source: 'Perpetuals_src', target: 'Centralized Exchanges_tgt', value: 12.3 },
+      { source: 'DATs_src', target: 'Perpetuals_tgt', value: 8.5 },
+      { source: 'Prediction Markets_src', target: 'DePIN_tgt', value: 4.2 },
+      { source: 'DEX_src', target: 'Oracle_tgt', value: 3.8 },
+      { source: 'Bridges_src', target: 'Prediction Markets_tgt', value: 3.1 },
+      { source: 'Lending_src', target: 'DATs_tgt', value: 2.9 },
+      { source: 'Liquid Staking_src', target: 'Perpetuals_tgt', value: 2.5 },
+      { source: 'Liquid Restaking_src', target: 'Data Availability_tgt', value: 2.2 },
+      { source: 'DePIN_src', target: 'Bridges_tgt', value: 1.8 },
+      { source: 'Oracle_src', target: 'DEX_tgt', value: 1.5 },
+    ];
+
+    const MOCK_DATA = { nodes, links };
+
+    // ============================================
+    // UTILITY FUNCTIONS
+    // ============================================
+    const formatValue = (value) => `$${value.toFixed(1)}M`;
+
+    const getSectorColor = (name) => {
+      const sector = SECTORS.find(s => s.name === name);
+      return sector ? sector.color : '#ffffff';
+    };
+
+    // ============================================
+    // SANKEY CHART
+    // ============================================
+    let currentTooltipNode = null;
+
+    function createSankeyChart() {
+      const container = document.getElementById('sankey-chart');
+      const containerWidth = container.clientWidth || 1200;
+
+      const margin = { top: 10, right: 160, bottom: 10, left: 160 };
+      const width = Math.max(900, containerWidth) - margin.left - margin.right;
+      const height = 360 - margin.top - margin.bottom;
+
+      // Clear existing
+      d3.select('#sankey-chart').selectAll('*').remove();
+
+      const svg = d3.select('#sankey-chart')
+        .append('svg')
+        .attr('viewBox', `0 0 ${width + margin.left + margin.right} ${height + margin.top + margin.bottom}`)
+        .attr('preserveAspectRatio', 'xMidYMid meet')
+        .append('g')
+        .attr('transform', `translate(${margin.left},${margin.top})`);
+
+      // Create sankey generator
+      const sankey = d3.sankey()
+        .nodeId(d => d.id)
+        .nodeWidth(16)
+        .nodePadding(10)
+        .nodeAlign(d3.sankeyJustify)
+        .extent([[0, 0], [width, height]]);
+
+      // Process data
+      const graph = sankey({
+        nodes: MOCK_DATA.nodes.map(d => Object.assign({}, d)),
+        links: MOCK_DATA.links.map(d => Object.assign({}, d))
+      });
+
+      // Create gradient definitions
+      const defs = svg.append('defs');
+
+      graph.links.forEach((link, i) => {
+        const gradient = defs.append('linearGradient')
+          .attr('id', `gradient-${i}`)
+          .attr('gradientUnits', 'userSpaceOnUse')
+          .attr('x1', link.source.x1)
+          .attr('x2', link.target.x0);
+
+        gradient.append('stop')
+          .attr('offset', '0%')
+          .attr('stop-color', getSectorColor(link.source.name));
+
+        gradient.append('stop')
+          .attr('offset', '100%')
+          .attr('stop-color', getSectorColor(link.target.name));
+      });
+
+      // Render links
+      const linkGroup = svg.append('g')
+        .attr('class', 'links')
+        .attr('fill', 'none')
+        .selectAll('path')
+        .data(graph.links)
+        .join('path')
+        .attr('class', 'link')
+        .attr('d', d3.sankeyLinkHorizontal())
+        .attr('stroke', (d, i) => `url(#gradient-${i})`)
+        .attr('stroke-width', d => Math.max(2, d.width))
+        .attr('stroke-opacity', 0.5)
+        .style('mix-blend-mode', 'screen');
+
+      // Render nodes
+      const nodeGroup = svg.append('g')
+        .attr('class', 'nodes')
+        .selectAll('g')
+        .data(graph.nodes)
+        .join('g')
+        .attr('class', 'node');
+
+      // Node rectangles
+      nodeGroup.append('rect')
+        .attr('x', d => d.x0)
+        .attr('y', d => d.y0)
+        .attr('height', d => Math.max(4, d.y1 - d.y0))
+        .attr('width', d => d.x1 - d.x0)
+        .attr('fill', d => getSectorColor(d.name))
+        .attr('rx', 3)
+        .attr('ry', 3);
+
+      // Node labels
+      nodeGroup.append('text')
+        .attr('class', 'node-label')
+        .attr('x', d => d.x0 < width / 2 ? d.x0 - 8 : d.x1 + 8)
+        .attr('y', d => (d.y1 + d.y0) / 2)
+        .attr('dy', '-0.15em')
+        .attr('text-anchor', d => d.x0 < width / 2 ? 'end' : 'start')
+        .text(d => d.name);
+
+      // Value labels
+      nodeGroup.append('text')
+        .attr('class', 'node-value')
+        .attr('x', d => d.x0 < width / 2 ? d.x0 - 8 : d.x1 + 8)
+        .attr('y', d => (d.y1 + d.y0) / 2)
+        .attr('dy', '0.9em')
+        .attr('text-anchor', d => d.x0 < width / 2 ? 'end' : 'start')
+        .text(d => formatValue(d.value));
+
+      // Tooltip handling
+      const tooltip = d3.select('#tooltip');
+
+      // Link tooltips
+      linkGroup
+        .on('mouseenter', function(event, d) {
+          if (currentTooltipNode) return; // Don't show if RWA tooltip is pinned
+          d3.select(this).attr('stroke-opacity', 0.8);
+
+          tooltip
+            .classed('visible', true)
+            .classed('clickable', false)
+            .html(`
+              <div class="tooltip-header">
+                <span style="color: ${getSectorColor(d.source.name)}">${d.source.name}</span>
+                <span class="tooltip-arrow">→</span>
+                <span style="color: ${getSectorColor(d.target.name)}">${d.target.name}</span>
+              </div>
+              <div class="tooltip-value">${formatValue(d.value)}</div>
+              <div class="tooltip-detail">Net flow over 24h</div>
+            `);
+        })
+        .on('mousemove', function(event) {
+          if (currentTooltipNode) return;
+          tooltip
+            .style('left', `${event.clientX + 15}px`)
+            .style('top', `${event.clientY - 15}px`);
+        })
+        .on('mouseleave', function() {
+          if (currentTooltipNode) return;
+          d3.select(this).attr('stroke-opacity', 0.5);
+          tooltip.classed('visible', false);
+        });
+
+      // Node hover events
+      nodeGroup
+        .on('mouseenter', function(event, d) {
+          if (currentTooltipNode) return;
+          // Highlight connected links
+          linkGroup.attr('stroke-opacity', link =>
+            link.source === d || link.target === d ? 0.8 : 0.15
+          );
+
+          const inflows = d.targetLinks ? d.targetLinks.reduce((sum, l) => sum + l.value, 0) : 0;
+          const outflows = d.sourceLinks ? d.sourceLinks.reduce((sum, l) => sum + l.value, 0) : 0;
+
+          let tooltipHTML = `
+            <div class="tooltip-header">
+              <span style="color: ${getSectorColor(d.name)}">${d.name}</span>
+            </div>
+            <div class="tooltip-value">${formatValue(d.value)}</div>
+            <div class="tooltip-detail">
+              <div class="tooltip-detail-row">
+                <span>Inflows:</span>
+                <span style="color: #10ac84">${formatValue(inflows)}</span>
+              </div>
+              <div class="tooltip-detail-row">
+                <span>Outflows:</span>
+                <span style="color: #ff6b6b">${formatValue(outflows)}</span>
+              </div>
+            </div>
+          `;
+
+          if (d.name === 'RWA') {
+            tooltipHTML += `<div class="tooltip-hint">Click to see all RWA companies</div>`;
+          }
+
+          tooltip
+            .classed('visible', true)
+            .classed('clickable', false)
+            .html(tooltipHTML);
+        })
+        .on('mousemove', function(event) {
+          if (currentTooltipNode) return;
+          tooltip
+            .style('left', `${event.clientX + 15}px`)
+            .style('top', `${event.clientY - 15}px`);
+        })
+        .on('mouseleave', function() {
+          if (currentTooltipNode) return;
+          linkGroup.attr('stroke-opacity', 0.5);
+          tooltip.classed('visible', false);
+        })
+        .on('click', function(event, d) {
+          if (d.name === 'RWA') {
+            event.stopPropagation();
+            showRWACompanies(event, d, linkGroup, tooltip);
+          }
+        });
+
+      // Click outside to close RWA tooltip
+      document.addEventListener('click', function(event) {
+        if (currentTooltipNode && !event.target.closest('.tooltip')) {
+          currentTooltipNode = null;
+          tooltip.classed('visible', false).classed('clickable', false);
+          linkGroup.attr('stroke-opacity', 0.5);
+        }
+      });
+
+      // Animate links on load
+      linkGroup.each(function() {
+        const path = d3.select(this);
+        const length = this.getTotalLength();
+
+        path
+          .attr('stroke-dasharray', length)
+          .attr('stroke-dashoffset', length)
+          .transition()
+          .duration(1200)
+          .ease(d3.easeQuadOut)
+          .attr('stroke-dashoffset', 0);
+      });
+
+      // Animate nodes on load
+      nodeGroup
+        .style('opacity', 0)
+        .transition()
+        .delay((d, i) => i * 25)
+        .duration(350)
+        .style('opacity', 1);
+    }
+
+    function showRWACompanies(event, d, linkGroup, tooltip) {
+      currentTooltipNode = d;
+
+      // Keep links highlighted
+      linkGroup.attr('stroke-opacity', link =>
+        link.source === d || link.target === d ? 0.8 : 0.15
+      );
+
+      const inflows = d.targetLinks ? d.targetLinks.reduce((sum, l) => sum + l.value, 0) : 0;
+      const outflows = d.sourceLinks ? d.sourceLinks.reduce((sum, l) => sum + l.value, 0) : 0;
+
+      const companiesHTML = RWA_COMPANIES.map(c => `<div class="company-item">${c}</div>`).join('');
+
+      tooltip
+        .classed('visible', true)
+        .classed('clickable', true)
+        .style('left', `${event.clientX + 15}px`)
+        .style('top', `${Math.min(event.clientY - 15, window.innerHeight - 400)}px`)
+        .html(`
+          <div class="tooltip-header">
+            <span style="color: ${getSectorColor(d.name)}">${d.name}</span>
+          </div>
+          <div class="tooltip-value">${formatValue(d.value)}</div>
+          <div class="tooltip-detail">
+            <div class="tooltip-detail-row">
+              <span>Inflows:</span>
+              <span style="color: #10ac84">${formatValue(inflows)}</span>
+            </div>
+            <div class="tooltip-detail-row">
+              <span>Outflows:</span>
+              <span style="color: #ff6b6b">${formatValue(outflows)}</span>
+            </div>
+          </div>
+          <div class="tooltip-companies">
+            <div class="tooltip-companies-title">RWA Companies (${RWA_COMPANIES.length})</div>
+            <div class="companies-grid">${companiesHTML}</div>
+          </div>
+          <div class="tooltip-hint">Click outside to close</div>
+        `);
+    }
+
+    // ============================================
+    // CHAT COMPONENT
+    // ============================================
+    const PRESET_RESPONSES = {
+      'Deep dive in RWA sector': `
+        <h4>RWA (Real World Assets) Sector Analysis</h4>
+        <p><strong>24h Net Position:</strong> <span style="color: #10ac84">+$370.3M</span> inflow</p>
+        <p><strong>Market Overview:</strong> The tokenized U.S. Treasury market has reached <strong>$7.2 billion</strong>, up from $1.7 billion a year ago. RWA tokenization is bridging traditional finance with blockchain, enabling 24/7 settlement, fractional ownership, and programmable compliance.</p>
+
+        <h5>Top Institutional Players</h5>
+        <div class="company-section">
+          <p><strong>BlackRock (BUIDL)</strong> — The largest tokenized Treasury fund with <strong>$2.9B AUM</strong> and 40%+ market share. Available on 7 blockchains (Ethereum, Solana, Polygon, Arbitrum, Optimism, Aptos, BNB Chain). Now accepted as collateral on Binance, Crypto.com, and Deribit. Has distributed over $100M in on-chain dividends.</p>
+          <p><strong>Franklin Templeton (BENJI/FOBXX)</strong> — Pioneer of tokenized funds since 2021. First U.S.-registered mutual fund using public blockchain as system of record. Expanded to Hong Kong in Nov 2025 via partnership with HSBC. Daily yield accrual via token airdrops.</p>
+          <p><strong>Ondo Finance (OUSG/USDY)</strong> — <strong>$1.6B TVL</strong>, second-largest in tokenized Treasuries with ~17% market share. Partnered with Mastercard MTN for 24/7 settlement. Acquired Oasis Pro Markets (SEC-registered broker-dealer) in Oct 2025. Launching Ondo Chain (permissioned L1) in Feb 2026.</p>
+        </div>
+
+        <h5>Other Notable Players</h5>
+        <div class="company-section">
+          <div class="company-grid">
+            <span class="company-tag">WisdomTree</span>
+            <span class="company-tag">Janus Henderson</span>
+            <span class="company-tag">Backed Finance</span>
+            <span class="company-tag">Centrifuge</span>
+            <span class="company-tag">Maple Finance</span>
+            <span class="company-tag">TrueFi</span>
+            <span class="company-tag">Goldfinch</span>
+            <span class="company-tag">Societe Generale FORGE</span>
+            <span class="company-tag">Anchorage Digital</span>
+            <span class="company-tag">First Digital Labs</span>
+            <span class="company-tag">Plume</span>
+            <span class="company-tag">Securitize</span>
+          </div>
+        </div>
+
+        <h5>Key Trends</h5>
+        <ul>
+          <li><strong>Multi-chain expansion:</strong> Major funds deploying across 5-7 blockchains for broader accessibility</li>
+          <li><strong>Collateral utility:</strong> Tokenized Treasuries now accepted as margin on major derivatives exchanges</li>
+          <li><strong>Stablecoin backing:</strong> Frax Finance's frxUSD backed by BUIDL; stablecoin market expected to reach $2T by 2030</li>
+          <li><strong>Regulatory clarity:</strong> SEC closed investigation into Ondo without charges (Nov 2025); GENIUS Act supporting institutional adoption</li>
+        </ul>
+
+        <h5>Risk Factors</h5>
+        <ul>
+          <li>Regulatory fragmentation across jurisdictions</li>
+          <li>Oracle dependencies for price feeds and compliance</li>
+          <li>Liquidity fragmentation across multiple chains</li>
+          <li>Smart contract and custody risks</li>
+        </ul>
+
+        <h5>All RWA Companies (${RWA_COMPANIES.length})</h5>
+        <div class="company-section">
+          <div class="company-grid">
+            ${RWA_COMPANIES.map(c => `<span class="company-tag">${c}</span>`).join('')}
+          </div>
+        </div>
+      `
+    };
+
+    class ChatComponent {
+      constructor() {
+        this.content = document.getElementById('chat-content');
+        this.preview = document.getElementById('chat-preview');
+        this.messages = document.getElementById('chat-messages');
+        this.input = document.getElementById('chat-input');
+        this.submitBtn = document.getElementById('chat-submit');
+        this.header = document.getElementById('chat-header');
+        this.isExpanded = false;
+
+        this.bindEvents();
+      }
+
+      bindEvents() {
+        this.preview.addEventListener('click', () => this.expandAndSubmit());
+        this.header.addEventListener('click', () => this.toggle());
+        this.submitBtn.addEventListener('click', () => this.handleSubmit());
+        this.input.addEventListener('keypress', (e) => {
+          if (e.key === 'Enter') this.handleSubmit();
+        });
+      }
+
+      expand() {
+        this.isExpanded = true;
+        this.content.classList.add('expanded');
+        this.preview.classList.add('hidden');
+      }
+
+      collapse() {
+        this.isExpanded = false;
+        this.content.classList.remove('expanded');
+        this.preview.classList.remove('hidden');
+      }
+
+      toggle() {
+        if (this.isExpanded) {
+          this.collapse();
+        } else {
+          this.expand();
+          this.input.focus();
+        }
+      }
+
+      expandAndSubmit() {
+        this.expand();
+        setTimeout(() => this.handleSubmit(), 300);
+      }
+
+      addMessage(content, type) {
+        const message = document.createElement('div');
+        message.className = `message ${type}`;
+        message.innerHTML = `<div class="message-bubble">${content}</div>`;
+        this.messages.appendChild(message);
+        this.messages.scrollTop = this.messages.scrollHeight;
+      }
+
+      handleSubmit() {
+        const query = this.input.value.trim();
+        if (!query) return;
+
+        // Add user message
+        this.addMessage(query, 'user');
+        this.input.value = '';
+
+        // Simulate typing delay
+        setTimeout(() => {
+          const response = PRESET_RESPONSES[query] ||
+            `<p>Analysis for "<strong>${query}</strong>" is coming soon. Try asking: "Deep dive in RWA sector"</p>`;
+          this.addMessage(response, 'assistant');
+        }, 600);
+      }
+    }
+
+    // ============================================
+    // INITIALIZATION
+    // ============================================
+    document.addEventListener('DOMContentLoaded', () => {
+      createSankeyChart();
+      new ChatComponent();
+
+      // Recreate chart on window resize
+      let resizeTimeout;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(createSankeyChart, 250);
+      });
+    });
+  </script>
+</body>
+</html>
